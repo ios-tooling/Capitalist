@@ -2,55 +2,69 @@
 //  ContentView.swift
 //  CapitalistTestApp
 //
-//  Created by Ben Gottlieb on 1/19/24.
-//
 
 import SwiftUI
 import Capitalist
 
 struct ContentView: View {
-	@ObservedObject var capitalist = Capitalist.instance
-	
-	 var body: some View {
-		  VStack {
-			  let products: [Capitalist.Product] = Array(capitalist.availableProducts.values)
-			  
-			  ForEach(products) { product in
-						Button(action: {
-							Task {
-								do {
-									try await capitalist.purchase(product)
-									capitalist.objectWillChange.send()
-								} catch {
-									print("Purchase failed: \(error)")
-								}
-							}
-						}) {
-							ProductRow(product: product)
-						}
-				  }
-		  }
-		  .padding()
-	 }
+	@Environment(Capitalist.self) private var capitalist
+
+	private var products: [CapitalistProduct] {
+		capitalist.products.values.sorted { $0.id.rawValue < $1.id.rawValue }
+	}
+
+	var body: some View {
+		NavigationStack {
+			List {
+				if !capitalist.hasLoadedProducts {
+					HStack { ProgressView(); Text("Loading products…") }
+				}
+				ForEach(products) { product in
+					ProductRow(product: product)
+				}
+			}
+			.navigationTitle("Capitalist")
+			.toolbar {
+				Button("Restore") { Task { try? await capitalist.restore() } }
+			}
+		}
+	}
 }
 
 struct ProductRow: View {
-	let product: Capitalist.Product
-	@State var isPurchased = false
-	
+	@Environment(Capitalist.self) private var capitalist
+	let product: CapitalistProduct
+
+	private var isPurchased: Bool { capitalist.hasPurchased(product.id) }
+
 	var body: some View {
 		HStack {
-			Text(product.name ?? "--")
-			if isPurchased {
-				Image(systemName: "checkmark")
+			Text(SampleProducts.emoji(for: product.id))
+				.font(.title)
+			VStack(alignment: .leading) {
+				Text(product.displayName ?? product.id.rawValue)
+				if product.isSubscription {
+					Text(String(describing: capitalist.status(of: product.id)))
+						.font(.caption)
+						.foregroundStyle(.secondary)
+				}
 			}
-		}
-		.task {
-			isPurchased = await product.hasPurchased
+			Spacer()
+			if isPurchased {
+				Image(systemName: "checkmark.circle.fill")
+					.foregroundStyle(.green)
+			} else {
+				Button(product.displayPrice ?? "Buy") {
+					Task { try? await capitalist.purchase(product.id) }
+				}
+				.buttonStyle(.borderedProminent)
+				.disabled(capitalist.phase.isBusy)
+			}
 		}
 	}
 }
 
 #Preview {
-	 ContentView()
+	ContentView()
+		.environment(Capitalist.shared)
 }
