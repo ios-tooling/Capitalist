@@ -1,27 +1,41 @@
-// swift-tools-version:5.8
-// The swift-tools-version declares the minimum version of Swift required to build this package.
+// swift-tools-version: 6.0
 
 import PackageDescription
 
 let package = Package(
-    name: "Capitalist",
-     platforms: [
-              .macOS(.v12),
-              .iOS(.v15),
-              .watchOS(.v8)
-         ],
-    products: [
-        // Products define the executables and libraries produced by a package, and make them visible to other packages.
-        .library(
-            name: "Capitalist",
-            targets: ["Capitalist"]),
-    ],
-    dependencies: [
-        // Dependencies declare other packages that this package depends on.
-    ],
-    targets: [
-        // Targets are the basic building blocks of a package. A target can define a module or a test suite.
-        // Targets can depend on other targets in this package, and on products in packages which this package depends on.
-        .target(name: "Capitalist", dependencies: []),
-    ]
+	name: "Capitalist",
+	platforms: [
+		.iOS(.v18),
+		.macOS(.v15),
+		.watchOS(.v11),
+		.tvOS(.v18),
+		.visionOS(.v2)
+	],
+	products: [
+		.library(name: "Capitalist", targets: ["Capitalist"]),
+		.library(name: "CapitalistUI", targets: ["CapitalistUI"]),
+	],
+	dependencies: [
+		.package(url: "https://github.com/ios-tooling/Chronicle", from: "0.0.30"),
+		.package(url: "https://github.com/ios-tooling/SharedSettings", from: "1.1.2"),
+	],
+	targets: [
+		.target(
+			name: "Capitalist",
+			dependencies: [
+				// Chronicle only supports iOS/macOS; gate it so watchOS/tvOS/visionOS still build.
+				.product(name: "Chronicle", package: "Chronicle", condition: .when(platforms: [.iOS, .macCatalyst, .macOS])),
+				.product(name: "SharedSettings", package: "SharedSettings"),
+			]
+		),
+		.target(
+			name: "CapitalistUI",
+			dependencies: ["Capitalist"]
+		),
+		.testTarget(
+			name: "CapitalistTests",
+			dependencies: ["Capitalist"],
+			resources: [.copy("Products.storekit")]
+		),
+	]
 )
