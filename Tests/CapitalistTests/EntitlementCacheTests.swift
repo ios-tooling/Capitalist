@@ -33,6 +33,20 @@ struct EntitlementCacheTests {
 		#expect(defaults.stringArray(forKey: "capitalist.activeEntitlements") == ["ad_free", "premium"])
 	}
 
+	@Test("An in-memory engine never writes the cache")
+	func inMemoryIsHermetic() async throws {
+		// A unique entitlement can only reach the cache if this engine wrote it,
+		// so the check holds whichever store SharedSettings currently points at.
+		let marker = Entitlement("hermetic.\(UUID().uuidString)")
+		let store = InMemoryStore(products: ["com.app.pro"])
+		let capitalist = Capitalist(store: store)
+		try await capitalist.register(productIDs: ["com.app.pro"], entitlements: ["com.app.pro": [marker]])
+		try await capitalist.purchase("com.app.pro")
+		try await capitalist.restore()
+		#expect(capitalist.hasAccess(to: marker))
+		#expect(!Capitalist.cachedEntitlements.contains(marker))
+	}
+
 	@Test("The static hybrid mapping matches the engine's")
 	func staticMapping() {
 		let mapping: [ProductID: [Entitlement]] = ["com.app.pro": ["premium"], "com.app.coins": []]

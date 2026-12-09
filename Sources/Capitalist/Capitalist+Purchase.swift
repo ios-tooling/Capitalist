@@ -49,10 +49,15 @@ public extension Capitalist {
 	func restore() async throws {
 		setPhase(.restoring)
 		defer { setPhase(.idle) }
-		do {
-			try await AppStore.sync()
-		} catch {
-			CapitalistLog.error(error, "AppStore.sync failed")
+		switch backend {
+		case .storeKit:
+			do {
+				try await AppStore.sync()
+			} catch {
+				CapitalistLog.error(error, "AppStore.sync failed")
+			}
+		case .inMemory(let store):
+			store.syncCount += 1
 		}
 		await refreshEntitlements()
 	}
@@ -62,6 +67,8 @@ extension Capitalist {
 	/// Shared purchase core: resolves the product, tracks the phase, runs the
 	/// platform-specific `buy` call, and settles the outcome.
 	package func performPurchase(of id: ProductID, _ buy: (StoreKit.Product) async throws -> StoreKit.Product.PurchaseResult) async throws -> PurchaseOutcome {
+		if case .inMemory(let store) = backend { return try await purchaseInMemory(id, from: store) }
+
 		guard let storeProduct = products[id]?.storeProduct else {
 			let error = CapitalistError.productNotFound(id)
 			setError(error)

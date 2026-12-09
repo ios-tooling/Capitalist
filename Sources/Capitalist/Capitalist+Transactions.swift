@@ -29,6 +29,11 @@ extension Capitalist {
 	/// can't be read, its last known status is kept and access follows
 	/// `Transaction.currentEntitlements`.
 	public func refreshEntitlements() async {
+		if case .inMemory(let store) = backend {
+			reconcile(with: store)
+			return
+		}
+
 		let owned = await Self.scanCurrentEntitlements()
 		var purchased = owned.nonSubscriptions
 		var entitled = Set(purchased.flatMap { entitlements(for: $0) })

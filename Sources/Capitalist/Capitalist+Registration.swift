@@ -31,10 +31,14 @@ public extension Capitalist {
 		setPhase(.loading)
 		defer { setPhase(.idle) }
 		do {
-			let loaded = try await StoreKit.Product.products(for: registeredProductIDs.map(\.rawValue))
-			for storeProduct in loaded {
-				let id = ProductID(storeProduct.id)
-				products[id] = CapitalistProduct(id: id, entitlements: entitlements(for: id), storeProduct: storeProduct)
+			if case .inMemory(let store) = backend {
+				try loadProducts(from: store)
+			} else {
+				let loaded = try await StoreKit.Product.products(for: registeredProductIDs.map(\.rawValue))
+				for storeProduct in loaded {
+					let id = ProductID(storeProduct.id)
+					products[id] = CapitalistProduct(id: id, entitlements: entitlements(for: id), storeProduct: storeProduct)
+				}
 			}
 			hasLoadedProducts = true
 			setError(nil)

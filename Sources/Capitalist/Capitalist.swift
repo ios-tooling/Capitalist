@@ -35,11 +35,26 @@ public final class Capitalist {
 	/// Declared product → entitlement mapping (empty array ⇒ grant own id).
 	var registeredEntitlements: [ProductID: [Entitlement]] = [:]
 	var registeredProductIDs: Set<ProductID> = []
+	/// Where products, ownership and purchases come from.
+	let backend: Backend
 	private var updatesTask: Task<Void, Never>?
 
+	enum Backend {
+		case storeKit
+		case inMemory(InMemoryStore)
+	}
+
 	public init() {
+		backend = .storeKit
 		loadCachedEntitlements()
 		startTransactionListener()
+	}
+
+	/// A hermetic engine backed by a fake App Store, for unit tests. It starts
+	/// no transaction listener and never reads or writes the entitlement cache,
+	/// so it starts empty. See ``InMemoryStore``.
+	public init(store: InMemoryStore) {
+		backend = .inMemory(store)
 	}
 
 	/// Stop listening for transaction updates. The listener is otherwise
