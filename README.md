@@ -140,8 +140,20 @@ SharedSettings.instance.set(userDefaults: UserDefaults(suiteName: "group.com.app
 ## Testing
 
 `swift test` runs the value-type/logic suites. The StoreKit integration suite uses
-`SKTestSession` and runs under Xcode / `xcodebuild test` (it auto-skips under the SwiftPM
-CLI test helper, where `SKTestSession` has no backing store).
+`SKTestSession`, which only works in tests hosted by an app, so it runs from the test
+harness: `Test Harness/CapitalistTestApp.xcodeproj`'s `CapitalistTestAppTests` target
+compiles the package's integration tests by reference and is hosted by the harness app.
+It runs hosted on the iOS Simulator. From the package root:
+
+```sh
+xcodebuild test -project "Test Harness/CapitalistTestApp.xcodeproj" -scheme CapitalistTestApp \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
+```
+
+Everywhere else the suite skips itself: under `swift test` and
+`xcodebuild test -scheme Capitalist-Package`, which don't run inside an `.app`, and when
+hosted on macOS, where syncing with the test store reaches the real sandbox and asks for
+an Apple ID.
 
 To unit-test your own purchase and paywall logic without StoreKit, back the engine with
 an `InMemoryStore` — a fake App Store:

@@ -9,7 +9,7 @@
 import Testing
 import Foundation
 import StoreKit
-@testable import Capitalist
+import Capitalist
 
 extension StoreIntegrationTests {
 	@Test("handle(_:) ingests and finishes a purchase made directly through StoreKit")
@@ -21,27 +21,20 @@ extension StoreIntegrationTests {
 		let outcome = try await capitalist.handle(result)
 		#expect(outcome == .purchased("nonconsumable.car"))
 		#expect(capitalist.hasPurchased("nonconsumable.car"))
-		#expect(await !unfinishedProductIDs().contains("nonconsumable.car"))
+		#expect(try await eventually { await !unfinishedProductIDs().contains("nonconsumable.car") })
 	}
 
 	@Test("Static checks see direct StoreKit purchases and never finish them")
 	func staticChecks() async throws {
 		let storeProducts = try await StoreKit.Product.products(for: ["nonconsumable.car", "subscription.pro"])
 		for product in storeProducts { _ = try await product.purchase() }
+		try #require(await eventually { await ownedProductIDs() == ["nonconsumable.car", "subscription.pro"] })
 
 		#expect(await Capitalist.hasPurchased("nonconsumable.car"))
 		#expect(await Capitalist.purchasedProductIDs() == ["nonconsumable.car", "subscription.pro"])
 		#expect(await Capitalist.hasAccess(to: "nonconsumable.car"))
 		#expect(await Capitalist.hasAccess(to: "pro", entitlements: ["subscription.pro": ["pro"]]))
 		#expect(await !Capitalist.hasAccess(to: "subscription.pro", entitlements: ["subscription.pro": ["pro"]]))
-		#expect(await unfinishedProductIDs() == ["nonconsumable.car", "subscription.pro"])
-	}
-
-	private func unfinishedProductIDs() async -> Set<String> {
-		var ids: Set<String> = []
-		for await result in Transaction.unfinished {
-			if case .verified(let transaction) = result { ids.insert(transaction.productID) }
-		}
-		return ids
+		#expect(try await eventually { await unfinishedProductIDs() == ["nonconsumable.car", "subscription.pro"] })
 	}
 }

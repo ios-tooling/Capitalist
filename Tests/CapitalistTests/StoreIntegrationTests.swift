@@ -2,21 +2,28 @@
 //  StoreIntegrationTests.swift
 //  CapitalistTests
 //
-//  Drives the real engine against a StoreKit test session. Runs in Xcode and,
-//  where supported, under `swift test`.
+//  Drives the real engine against a StoreKit test session. Runs only hosted in
+//  an app: the Test Harness project's CapitalistTestAppTests target compiles
+//  these files by reference. Skipped by `swift test` and unhosted `xcodebuild`.
 //
 
 import Testing
 import Foundation
 import StoreKit
 import StoreKitTest
-@testable import Capitalist
+import Capitalist
 
-/// `SKTestSession`'s backing store is unavailable inside SwiftPM's CLI test
-/// helper, but works in an Xcode test host. Auto-skip in the former so
-/// `swift test` stays green; these run for real under Xcode / `xcodebuild test`.
+/// `SKTestSession` loads no products unless the tests are hosted in an app:
+/// not in SwiftPM's `swiftpm-testing-helper`, nor in Xcode's unhosted `xctest`
+/// agent. Run only when the main bundle is an `.app`; skip everywhere else.
+/// Skipped on macOS too: there `AppStore.sync()` reaches the real sandbox and
+/// wants an Apple ID, so the suite doesn't pass there yet.
 let storeKitTestingAvailable: Bool = {
-	!(Bundle.main.executablePath ?? "").contains("swiftpm-testing-helper")
+	#if os(macOS)
+		false
+	#else
+		Bundle.main.bundleURL.pathExtension == "app"
+	#endif
 }()
 
 @MainActor
@@ -24,11 +31,16 @@ let storeKitTestingAvailable: Bool = {
 final class StoreIntegrationTests {
 	let session: SKTestSession
 
-	init() throws {
-		let url = Bundle.module.url(forResource: "Products", withExtension: "storekit")!
+	init() async throws {
+		#if SWIFT_PACKAGE
+			let bundle = Bundle.module
+		#else
+			let bundle = Bundle(for: StoreIntegrationTests.self)
+		#endif
+		let url = bundle.url(forResource: "Products", withExtension: "storekit")!
 		session = try SKTestSession(contentsOf: url)
 		session.disableDialogs = true
-		session.clearTransactions()
+		try #require(await resetStore(), "The StoreKit test session did not clear")
 	}
 
 	func makeCapitalist() async throws -> Capitalist {
@@ -70,6 +82,9 @@ final class StoreIntegrationTests {
 	func purchaseConsumable() async throws {
 		let capitalist = try await makeCapitalist()
 		_ = try await capitalist.purchase("consumable.fuel.octane87")
+		// StoreKit hands an unfinished transaction back for a repeat purchase, so
+		// wait until storekitd registers that Capitalist finished the first.
+		try #require(await eventually { await !unfinishedProductIDs().contains("consumable.fuel.octane87") })
 		_ = try await capitalist.purchase("consumable.fuel.octane87")
 		#expect(capitalist.consumables.count(of: "consumable.fuel.octane87") == 2)
 		#expect(!capitalist.hasPurchased("consumable.fuel.octane87"))
@@ -82,6 +97,7 @@ final class StoreIntegrationTests {
 		#expect(capitalist.hasAccess(to: "pro"))
 
 		try session.expireSubscription(productIdentifier: "subscription.pro")
+		try #require(await eventually { await !ownedProductIDs().contains("subscription.pro") })
 		await capitalist.refreshEntitlements()
 
 		#expect(!capitalist.status(of: "subscription.pro").grantsAccess)
