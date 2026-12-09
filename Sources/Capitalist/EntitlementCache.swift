@@ -16,10 +16,23 @@ struct CapitalistEntitlementsKey: SettingsKey {
 	static var location: SettingsLocation { .userDefaults }
 }
 
+public extension Capitalist {
+	/// The entitlement set the last live engine reconciled, available
+	/// synchronously with no StoreKit — e.g. for a widget's first render.
+	///
+	/// It lives in SharedSettings' UserDefaults store (`.standard` by default).
+	/// To share it with an app extension, both processes call
+	/// `SharedSettings.instance.set(userDefaults: UserDefaults(suiteName: "group.…")!)`
+	/// before creating any `Capitalist` (including first touching
+	/// `Capitalist.shared`), since `init` reads the cache.
+	nonisolated static var cachedEntitlements: Set<Entitlement> {
+		Set(SharedSettings[CapitalistEntitlementsKey.self].map { Entitlement($0) })
+	}
+}
+
 extension Capitalist {
 	func loadCachedEntitlements() {
-		let ids = SharedSettings[CapitalistEntitlementsKey.self]
-		activeEntitlements = Set(ids.map { Entitlement($0) })
+		activeEntitlements = Self.cachedEntitlements
 	}
 
 	func cacheEntitlements() {

@@ -34,7 +34,7 @@ let package = Package(
 		),
 		.testTarget(
 			name: "CapitalistTests",
-			dependencies: ["Capitalist"],
+			dependencies: ["Capitalist", .product(name: "SharedSettings", package: "SharedSettings")],
 			resources: [.copy("Products.storekit")]
 		),
 	]

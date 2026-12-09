@@ -23,28 +23,38 @@ extension Capitalist {
 
 	/// Recompute ownership, subscription status, and entitlements from the
 	/// single source of truth: the user's current StoreKit entitlements.
-	func refreshEntitlements() async {
-		var purchased: Set<ProductID> = []
-		var entitled: Set<Entitlement> = []
-
-		for await result in Transaction.currentEntitlements {
-			guard let transaction = try? TransactionVerifier.verified(result) else { continue }
-			guard transaction.revocationDate == nil else { continue }
-			// Subscriptions are resolved authoritatively below (grace/retry aware).
-			guard transaction.productType != .autoRenewable else { continue }
-			let id = ProductID(transaction.productID)
-			purchased.insert(id)
-			entitled.formUnion(entitlements(for: id))
-		}
-
+	///
+	/// This is the reconcile-without-fetch: it never re-downloads product
+	/// metadata, so it's cheap and works offline. When a subscription's status
+	/// can't be read, its last known status is kept and access follows
+	/// `Transaction.currentEntitlements`.
+	public func refreshEntitlements() async {
+		let owned = await Self.scanCurrentEntitlements()
+		var purchased = owned.nonSubscriptions
+		var entitled = Set(purchased.flatMap { entitlements(for: $0) })
 		var statuses: [ProductID: SubscriptionStatus] = [:]
+
+		// Subscriptions are resolved authoritatively here (grace/retry aware).
 		for (id, product) in products where product.isSubscription {
-			let status = await subscriptionStatus(for: product)
-			statuses[id] = status
-			if status.grantsAccess {
+			let grantsAccess: Bool
+			if let status = await subscriptionStatus(for: product) {
+				statuses[id] = status
+				grantsAccess = status.grantsAccess
+			} else {
+				statuses[id] = subscriptionStatuses[id]
+				grantsAccess = owned.autoRenewables.contains(id)
+			}
+			if grantsAccess {
 				purchased.insert(id)
 				entitled.formUnion(entitlements(for: id))
 			}
+		}
+
+		// Active subscriptions whose product isn't loaded (e.g. a cold, offline
+		// launch) are trusted as StoreKit reports them.
+		for id in owned.autoRenewables where products[id]?.isSubscription != true {
+			purchased.insert(id)
+			entitled.formUnion(entitlements(for: id))
 		}
 
 		purchasedProductIDs = purchased

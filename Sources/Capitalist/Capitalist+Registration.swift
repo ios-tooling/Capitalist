@@ -24,7 +24,9 @@ public extension Capitalist {
 	}
 
 	/// Re-fetch StoreKit metadata for all registered products and reconcile
-	/// entitlements from the user's current transactions.
+	/// entitlements from the user's current transactions. If the fetch fails
+	/// (e.g. offline), entitlements are still reconciled before the error is
+	/// thrown.
 	func reload() async throws {
 		setPhase(.loading)
 		defer { setPhase(.idle) }
@@ -40,6 +42,8 @@ public extension Capitalist {
 			let wrapped = CapitalistError.purchaseFailed("\(error)")
 			setError(wrapped)
 			CapitalistLog.error(error, "Failed to load products")
+			// Still reconcile, so an offline launch reflects what the user owns.
+			await refreshEntitlements()
 			throw wrapped
 		}
 		await refreshEntitlements()

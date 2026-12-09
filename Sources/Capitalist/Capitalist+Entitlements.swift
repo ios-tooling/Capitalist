@@ -20,16 +20,21 @@ public extension Capitalist {
 extension Capitalist {
 	/// The entitlements a product grants — its declared mapping, or (hybrid
 	/// default) an entitlement equal to its own id when none was declared.
-	func entitlements(for id: ProductID) -> [Entitlement] {
-		let declared = registeredEntitlements[id] ?? []
+	func entitlements(for id: ProductID) -> [Entitlement] { Self.entitlements(for: id, mapping: registeredEntitlements) }
+
+	/// The hybrid mapping, usable without an engine: `mapping[id]`, or an
+	/// entitlement equal to the product's own id when none was declared.
+	nonisolated static func entitlements(for id: ProductID, mapping: [ProductID: [Entitlement]]) -> [Entitlement] {
+		let declared = mapping[id] ?? []
 		return declared.isEmpty ? [Entitlement(id.rawValue)] : declared
 	}
 
 	/// The authoritative status for a subscription product, picking the status
-	/// in the subscription group that belongs to this specific product.
-	func subscriptionStatus(for product: CapitalistProduct) async -> SubscriptionStatus {
+	/// in the subscription group that belongs to this specific product. `nil`
+	/// when StoreKit couldn't report a status (e.g. offline).
+	func subscriptionStatus(for product: CapitalistProduct) async -> SubscriptionStatus? {
 		guard let subscription = product.storeProduct?.subscription else { return .notSubscribed }
-		guard let statuses = try? await subscription.status else { return .notSubscribed }
+		guard let statuses = try? await subscription.status else { return nil }
 		let match = statuses.first { status in
 			TransactionVerifier.payload(status.transaction)?.productID == product.id.rawValue
 		}
