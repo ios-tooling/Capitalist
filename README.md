@@ -56,12 +56,112 @@ PurchaseButton("com.app.pro") { Text("Go Pro") }
 .onEntitlementChange("premium") { unlocked in … }
 ```
 
-For full merchandising use Apple's native `StoreView` / `SubscriptionStoreView`; the
-engine's transaction listener keeps Capitalist's state in sync regardless of how a
-purchase is initiated.
+For full merchandising use Apple's native `StoreView` / `SubscriptionStoreView`. The
+engine's transaction listener picks up purchases made elsewhere (other devices, Ask to
+Buy approvals, renewals) — but see below for purchases started from SwiftUI.
+
+### Purchases made outside Capitalist
+
+A purchase result returned directly to your code — from SwiftUI's purchase action or a
+`StoreView` completion handler — does **not** arrive on `Transaction.updates` in that
+session, so the listener never sees it. Hand it to `handle` instead; a verified
+transaction is finished, recorded and reconciled just as if Capitalist had bought it:
+
+```swift
+StoreView(ids: ["com.app.pro", "com.app.coins"])
+    .onInAppPurchaseCompletion { _, result in
+        try? await capitalist.handle(result)   // Result<Product.PurchaseResult, Error>
+    }
+
+let result = try await product.purchase()       // a StoreKit purchase you started
+try await capitalist.handle(result)             // → .purchased / .pending / .cancelled
+```
+
+Better still, buy through SwiftUI's purchase action with `purchase(_:using:)`
+(CapitalistUI). It hosts the confirmation UI in the view's own scene/window on every
+platform — no `UIScene` or `NSWindow` to find, and no macOS stall — so it's the
+recommended way to buy from SwiftUI:
+
+```swift
+@Environment(\.purchase) private var purchase
+
+Button("Go Pro") {
+    Task { try await capitalist.purchase("com.app.pro", using: purchase) }
+}
+```
+
+### Offline
+
+`refreshEntitlements()` reconciles from `Transaction.currentEntitlements` without
+fetching products, so it's cheap and works offline; call it when you want state
+re-checked. `reload()` (and `register`) still reconcile when the product fetch fails,
+then throw. If a subscription's status can't be read, its last known status is kept and
+access follows `currentEntitlements`; active subscriptions whose products haven't loaded
+(a cold, offline launch) still grant access.
+
+### App extensions & widgets
+
+Widgets, intents and other extensions don't need an engine. These static checks read
+`Transaction.currentEntitlements` directly:
+
+```swift
+let owned = await Capitalist.purchasedProductIDs()
+if await Capitalist.hasPurchased("com.app.pro") { … }
+if await Capitalist.hasAccess(to: "premium", entitlements: ["com.app.sub": ["premium"]]) { … }
+```
+
+They start no listener, finish no transactions, fetch no products, write no cache, and
+work offline. `hasAccess` uses the same hybrid mapping as the engine (products you don't
+list grant their own id). Subscriptions are trusted as `currentEntitlements` reports them
+(active or in grace period) — there's no billing-retry detail; use the engine's
+`status(of:)` in the app for that.
+
+### Cached entitlements & App Groups
+
+The engine caches its reconciled entitlements, so a cold launch reflects access before
+StoreKit answers. `Capitalist.cachedEntitlements` reads that set synchronously, with no
+StoreKit — handy for a widget's first render:
+
+```swift
+let unlocked = Capitalist.cachedEntitlements.contains("premium")
+```
+
+The cache lives in SharedSettings' UserDefaults store (`.standard` by default). To share
+it with an extension, point SharedSettings at your App Group in **both** the app and the
+extension, before creating any `Capitalist` (including first touching
+`Capitalist.shared`), since `init` reads the cache:
+
+```swift
+import SharedSettings
+
+SharedSettings.instance.set(userDefaults: UserDefaults(suiteName: "group.com.app")!)
+```
 
 ## Testing
 
 `swift test` runs the value-type/logic suites. The StoreKit integration suite uses
 `SKTestSession` and runs under Xcode / `xcodebuild test` (it auto-skips under the SwiftPM
 CLI test helper, where `SKTestSession` has no backing store).
+
+To unit-test your own purchase and paywall logic without StoreKit, back the engine with
+an `InMemoryStore` — a fake App Store:
+
+```swift
+let store = InMemoryStore(products: ["com.app.pro"], owned: [])
+let capitalist = Capitalist(store: store)
+try await capitalist.register(productIDs: ["com.app.pro"])
+
+store.purchaseBehavior = .fail(.purchaseFailed("declined"))   // or .succeed / .pending / .cancel
+store.failsProductFetch = true                                // simulate offline
+store.grant("com.app.pro")                                    // bought elsewhere
+store.revoke("com.app.pro")                                   // refunded
+await capitalist.refreshEntitlements()
+```
+
+An in-memory engine starts empty, runs no transaction listener and never reads or writes
+the entitlement cache. `grant`/`revoke` are silent: the engine sees them on its next
+`refreshEntitlements()`, `restore()` or `reload()`, so tests stay deterministic.
+`productFetchCount` and `syncCount` let you assert what the engine asked for. It models
+ownership only — no subscription statuses and no consumable ledger — so test those
+against `SKTestSession`. `purchase(_:using:)` takes a SwiftUI `PurchaseAction`, which
+can't be constructed in tests; with an in-memory engine it never calls the action.
