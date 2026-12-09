@@ -31,7 +31,7 @@ final class StoreIntegrationTests {
 		session.clearTransactions()
 	}
 
-	private func makeCapitalist() async throws -> Capitalist {
+	func makeCapitalist() async throws -> Capitalist {
 		let capitalist = Capitalist()
 		try await capitalist.register(
 			productIDs: ["nonconsumable.car", "consumable.fuel.octane87", "subscription.pro"],

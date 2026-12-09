@@ -4,8 +4,8 @@
 //
 //  A cross-platform purchase button bound to a product. For richer
 //  merchandising, apps can use Apple's native `StoreView` /
-//  `SubscriptionStoreView` directly — the engine's transaction listener keeps
-//  Capitalist's state in sync regardless of how the purchase is initiated.
+//  `SubscriptionStoreView` directly — hand their purchase results to
+//  `Capitalist.handle(_:)`, since they don't arrive on the update listener.
 //
 
 import SwiftUI

@@ -60,8 +60,8 @@ public extension Capitalist {
 
 extension Capitalist {
 	/// Shared purchase core: resolves the product, tracks the phase, runs the
-	/// platform-specific `buy` call, and ingests the outcome.
-	func performPurchase(of id: ProductID, _ buy: (StoreKit.Product) async throws -> StoreKit.Product.PurchaseResult) async throws -> PurchaseOutcome {
+	/// platform-specific `buy` call, and settles the outcome.
+	package func performPurchase(of id: ProductID, _ buy: (StoreKit.Product) async throws -> StoreKit.Product.PurchaseResult) async throws -> PurchaseOutcome {
 		guard let storeProduct = products[id]?.storeProduct else {
 			let error = CapitalistError.productNotFound(id)
 			setError(error)
@@ -73,19 +73,7 @@ extension Capitalist {
 
 		do {
 			let result = try await buy(storeProduct)
-			switch result {
-			case .success(let verification):
-				let transaction = try TransactionVerifier.verified(verification)
-				await ingest(.verified(transaction), finishing: true)
-				CapitalistLog.event("capitalist.purchased", id.rawValue)
-				return .purchased(id)
-			case .pending:
-				return .pending
-			case .userCancelled:
-				return .cancelled
-			@unknown default:
-				return .cancelled
-			}
+			return try await settle(result)
 		} catch let error as CapitalistError {
 			setError(error)
 			throw error
