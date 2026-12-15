@@ -37,6 +37,8 @@ public final class Capitalist {
 	var registeredProductIDs: Set<ProductID> = []
 	/// Where products, ownership and purchases come from.
 	let backend: Backend
+	/// Purchases StoreKit verified to this engine but doesn't report yet.
+	@ObservationIgnored var unlistedPurchases = UnlistedPurchases()
 	private var updatesTask: Task<Void, Never>?
 
 	enum Backend {

@@ -20,6 +20,7 @@
 		C1A000000000000000000021 /* StoreIntegrationTests+ExternalPurchases.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000011 /* StoreIntegrationTests+ExternalPurchases.swift */; };
 		C1A000000000000000000022 /* Products.storekit in Resources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000012 /* Products.storekit */; };
 		C1A000000000000000000024 /* StoreIntegrationTests+Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000013 /* StoreIntegrationTests+Session.swift */; };
+		C1A000000000000000000025 /* PurchaseListingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000014 /* PurchaseListingTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -47,6 +48,7 @@
 		C1A000000000000000000010 /* StoreIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreIntegrationTests.swift; sourceTree = "<group>"; };
 		C1A000000000000000000011 /* StoreIntegrationTests+ExternalPurchases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StoreIntegrationTests+ExternalPurchases.swift"; sourceTree = "<group>"; };
 		C1A000000000000000000013 /* StoreIntegrationTests+Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StoreIntegrationTests+Session.swift"; sourceTree = "<group>"; };
+		C1A000000000000000000014 /* PurchaseListingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseListingTests.swift; sourceTree = "<group>"; };
 		C1A000000000000000000012 /* Products.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Products.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -117,6 +119,7 @@
 				C1A000000000000000000010 /* StoreIntegrationTests.swift */,
 				C1A000000000000000000011 /* StoreIntegrationTests+ExternalPurchases.swift */,
 				C1A000000000000000000013 /* StoreIntegrationTests+Session.swift */,
+				C1A000000000000000000014 /* PurchaseListingTests.swift */,
 				C1A000000000000000000012 /* Products.storekit */,
 			);
 			name = CapitalistTestAppTests;
@@ -243,6 +246,7 @@
 				C1A000000000000000000020 /* StoreIntegrationTests.swift in Sources */,
 				C1A000000000000000000021 /* StoreIntegrationTests+ExternalPurchases.swift in Sources */,
 				C1A000000000000000000024 /* StoreIntegrationTests+Session.swift in Sources */,
+				C1A000000000000000000025 /* PurchaseListingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

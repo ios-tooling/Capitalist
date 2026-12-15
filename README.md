@@ -90,6 +90,15 @@ Button("Go Pro") {
 }
 ```
 
+### Owned as soon as it's bought
+
+StoreKit can hand over a verified transaction a moment before it reports the purchase:
+on macOS 27, `Transaction.currentEntitlements` and the subscription status caught up
+about 0.2 s after `purchase` returned. So that a product is owned the moment its
+purchase is reported, the engine counts a transaction StoreKit has just verified to it
+until StoreKit reports the purchase itself, and for a minute at most. After that
+StoreKit alone answers again, so a refund or an expiry still takes the product away.
+
 ### Offline
 
 `refreshEntitlements()` reconciles from `Transaction.currentEntitlements` without
@@ -154,6 +163,22 @@ Everywhere else the suite skips itself: under `swift test` and
 `xcodebuild test -scheme Capitalist-Package`, which don't run inside an `.app`, and when
 hosted on macOS, where syncing with the test store reaches the real sandbox and asks for
 an Apple ID.
+
+`PurchaseListingTests` (a product is owned the moment its purchase returns) is hosted the
+same way and never syncs, so it runs on macOS, the one place StoreKit has been seen to
+report a purchase late. It runs only there: on iOS the integration suite makes the same
+check, and two suites sharing one test store clear each other's purchases.
+
+```sh
+xcodebuild test -project "Test Harness/CapitalistTestApp.xcodeproj" -scheme CapitalistTestApp \
+  -destination 'platform=macOS' -only-testing:CapitalistTestAppTests/PurchaseListingTests
+```
+
+The first hosted run on a machine or simulator doesn't work: the harness app asks
+StoreKit for its products at launch, before the test session exists, and gets none for
+as long as it runs. `PurchaseListingTests` then fails saying so, and the integration
+suite's sync has asked for an Apple Account instead (cancel it). The session's products
+are there from the next launch on, so run it again.
 
 To unit-test your own purchase and paywall logic without StoreKit, back the engine with
 an `InMemoryStore` — a fake App Store:

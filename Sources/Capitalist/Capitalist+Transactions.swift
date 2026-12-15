@@ -9,6 +9,8 @@ import StoreKit
 extension Capitalist {
 	/// Process one incoming transaction: capture consumables (which vanish from
 	/// `currentEntitlements` once finished), finish it, then reconcile state.
+	/// The transaction itself counts in that reconcile: StoreKit can hand one
+	/// over a moment before it reports the purchase.
 	func ingest(_ verification: VerificationResult<Transaction>, finishing: Bool) async {
 		guard let transaction = try? TransactionVerifier.verified(verification) else { return }
 
@@ -18,6 +20,7 @@ extension Capitalist {
 							   transactionID: "\(transaction.id)")
 		}
 		if finishing { await transaction.finish() }
+		unlistedPurchases.note(VerifiedPurchase(transaction))
 		await refreshEntitlements()
 	}
 
@@ -28,6 +31,9 @@ extension Capitalist {
 	/// metadata, so it's cheap and works offline. When a subscription's status
 	/// can't be read, its last known status is kept and access follows
 	/// `Transaction.currentEntitlements`.
+	///
+	/// One thing is added to StoreKit's answer: a purchase it has just verified
+	/// to this engine but doesn't report yet. See `UnlistedPurchases`.
 	public func refreshEntitlements() async {
 		if case .inMemory(let store) = backend {
 			reconcile(with: store)
@@ -60,6 +66,14 @@ extension Capitalist {
 		for id in owned.autoRenewables where products[id]?.isSubscription != true {
 			purchased.insert(id)
 			entitled.formUnion(entitlements(for: id))
+		}
+
+		// A purchase StoreKit just verified to this engine but doesn't report
+		// yet still counts, until StoreKit catches up.
+		for purchase in unlistedPurchases.standingIn(beside: purchased) {
+			purchased.insert(purchase.productID)
+			entitled.formUnion(entitlements(for: purchase.productID))
+			if products[purchase.productID]?.isSubscription == true { statuses[purchase.productID] = purchase.subscribedStatus }
 		}
 
 		purchasedProductIDs = purchased
